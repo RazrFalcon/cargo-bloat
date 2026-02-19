@@ -3,9 +3,9 @@
 
 use std::collections::HashMap;
 use std::convert::TryInto;
+use std::ffi::OsStr;
 use std::process::{self, Command};
 use std::{fmt, fs, path, str};
-use std::ffi::OsStr;
 
 use multimap::MultiMap;
 
@@ -323,7 +323,7 @@ pub struct Args {
     all_features: bool,
     no_default_features: bool,
     profile: Option<String>,
-    config: Option<String>,
+    config: Vec<String>,
     target: Option<String>,
     target_dir: Option<String>,
     frozen: bool,
@@ -358,7 +358,7 @@ fn parse_args(raw_args: Vec<std::ffi::OsString>) -> Result<Args, pico_args::Erro
         all_features: input.contains("--all-features"),
         no_default_features: input.contains("--no-default-features"),
         profile: input.opt_value_from_str("--profile")?,
-        config: input.opt_value_from_str("--config")?,
+        config: input.values_from_str("--config")?,
         target: input.opt_value_from_str("--target")?,
         target_dir: input.opt_value_from_str("--target-dir")?,
         frozen: input.contains("--frozen"),
@@ -521,9 +521,10 @@ fn get_default_target() -> Result<String, Error> {
     Err(Error::RustcFailed)
 }
 
-fn get_workspace_root() -> Result<String, Error> {
+fn get_workspace_root(args: &Args) -> Result<String, Error> {
     let output = Command::new("cargo")
         .args(["metadata"])
+        .args(get_cargo_metadata_args(args))
         .output()
         .map_err(|_| Error::CargoMetadataFailed)?;
 
@@ -549,7 +550,7 @@ fn get_workspace_root() -> Result<String, Error> {
 }
 
 fn process_crate(args: &Args) -> Result<CrateData, Error> {
-    let workspace_root = get_workspace_root()?;
+    let workspace_root = get_workspace_root(args)?;
 
     let default_target = get_default_target()?;
     let target_triple = args.target.clone().unwrap_or(default_target);
@@ -681,15 +682,10 @@ fn process_crate(args: &Args) -> Result<CrateData, Error> {
     Err(Error::UnsupportedCrateType)
 }
 
-fn get_cargo_envs(
-    args: &Args,
-    target_triple: &str
-) -> Vec<(impl AsRef<OsStr>, impl AsRef<OsStr>)> {
+fn get_cargo_envs(args: &Args, target_triple: &str) -> Vec<(impl AsRef<OsStr>, impl AsRef<OsStr>)> {
     let mut list = Vec::new();
 
-    let profile = args.get_profile()
-        .to_ascii_uppercase()
-        .replace('-', "_");
+    let profile = args.get_profile().to_ascii_uppercase().replace('-', "_");
 
     // No matter which profile we are building for, never strip the binary
     // because we need the symbols.
@@ -756,7 +752,7 @@ fn get_cargo_args(args: &Args, json_output: bool) -> Vec<String> {
         list.push(format!("--profile={}", profile));
     }
 
-    if let Some(ref config) = args.config {
+    for config in &args.config {
         list.push(format!("--config={}", config));
     }
 
@@ -784,6 +780,15 @@ fn get_cargo_args(args: &Args, json_output: bool) -> Vec<String> {
         list.push(format!("-j{}", jobs));
     }
 
+    list
+}
+
+#[allow(clippy::vec_init_then_push)]
+fn get_cargo_metadata_args(args: &Args) -> Vec<String> {
+    let mut list = Vec::new();
+    for config in &args.config {
+        list.push(format!("--config={}", config));
+    }
     list
 }
 
