@@ -32,6 +32,12 @@ struct Data {
     section_name: Option<String>,
 }
 
+impl Data {
+    fn section_name(&self) -> &str {
+        self.section_name.as_deref().unwrap_or(".text")
+    }
+}
+
 pub struct CrateData {
     exe_path: Option<String>,
     data: Data,
@@ -251,8 +257,9 @@ fn main() {
         if crate_data.data.symbols.len() < 10 {
             println!();
             println!(
-                "Warning: it seems like the `.text` section is nearly empty. \
-                      Try removing `strip = true` from Cargo.toml"
+                "Warning: it seems like the `{}` section is nearly empty. \
+                      Try removing `strip = true` from Cargo.toml",
+                crate_data.data.section_name()
             );
         }
     }
@@ -1179,7 +1186,7 @@ fn filter_methods(d: &mut CrateData, args: &Args) -> Methods {
 }
 
 fn print_methods_table(methods: Methods, data: &Data, term_width: Option<usize>) {
-    let section_name = data.section_name.as_deref().unwrap_or(".text");
+    let section_name = data.section_name();
     let mut table = Table::new(&["File", section_name, "Size", "Crate", "Name"]);
     table.set_width(term_width);
 
@@ -1291,7 +1298,8 @@ fn print_methods_table_no_relative(methods: Methods, data: &Data, term_width: Op
             format_size(data.text_size),
             String::new(),
             format!(
-                ".text section size, the file size is {}",
+                "{} section size, the file size is {}",
+                data.section_name(),
                 format_size(data.file_size)
             ),
         ]);
@@ -1374,7 +1382,7 @@ fn filter_crates(d: &mut CrateData, args: &Args) -> Crates {
 }
 
 fn print_crates_table(crates: Crates, data: &Data, term_width: Option<usize>) {
-    let section_name = data.section_name.as_deref().unwrap_or(".text");
+    let section_name = data.section_name();
     let mut table = Table::new(&["File", section_name, "Size", "Crate"]);
     table.set_width(term_width);
 
@@ -1431,7 +1439,7 @@ fn print_crates_table_no_relative(crates: Crates, data: &Data, term_width: Optio
         ]);
     }
 
-    let section_name = data.section_name.as_deref().unwrap_or(".text");
+    let section_name = data.section_name();
     table.push(&[
         format_size(data.text_size),
         format!(
